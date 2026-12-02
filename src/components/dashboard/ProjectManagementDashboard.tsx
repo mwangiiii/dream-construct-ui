@@ -256,17 +256,19 @@ export default function ProjectManagementDashboard() {
 
   const canCreateProject = ["admin", "manager"].includes(userRole || "");
 
+  // Flat, single-tone status chips. Gradients read as consumer; corporate
+  // dashboards want a quiet, scannable palette with one accent per state.
   const getStatusColor = (status: ProjectStatus) => {
     const colors: Record<ProjectStatus, string> = {
-      planning: "from-blue-500/20 to-blue-600/20 border-blue-500/30 text-blue-200",
-      pre_construction: "from-indigo-500/20 to-indigo-600/20 border-indigo-500/30 text-indigo-200",
-      in_construction: "from-yellow-500/20 to-yellow-600/20 border-yellow-500/30 text-yellow-200",
-      inspections: "from-orange-500/20 to-orange-600/20 border-orange-500/30 text-orange-200",
-      completed: "from-green-500/20 to-green-600/20 border-green-500/30 text-green-200",
-      on_hold: "from-red-500/20 to-red-600/20 border-red-500/30 text-red-200",
-      cancelled: "from-gray-500/20 to-gray-600/20 border-gray-500/30 text-gray-300",
+      planning:         "bg-sky-500/10     border-sky-500/25     text-sky-300",
+      pre_construction: "bg-indigo-500/10  border-indigo-500/25  text-indigo-300",
+      in_construction:  "bg-amber-500/10   border-amber-500/25   text-amber-300",
+      inspections:      "bg-purple-500/10  border-purple-500/25  text-purple-300",
+      completed:        "bg-emerald-500/10 border-emerald-500/25 text-emerald-300",
+      on_hold:          "bg-zinc-500/10    border-zinc-500/25    text-zinc-300",
+      cancelled:        "bg-rose-500/10    border-rose-500/25    text-rose-300",
     };
-    return colors[status] || "from-gray-500/20 to-gray-600/20 border-gray-500/30 text-gray-300";
+    return colors[status] || "bg-zinc-500/10 border-zinc-500/25 text-zinc-300";
   };
 
   const getStatusIcon = (status: ProjectStatus) => {
@@ -429,28 +431,25 @@ export default function ProjectManagementDashboard() {
             </GlassCard>
           </motion.div>
         ) : viewMode === "grid" ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
             {filteredProjects.map((project, idx) => {
               const StatusIcon = getStatusIcon(project.status);
+              const pct = progressOf(project);
               return (
                 <motion.div
                   key={project.id}
-                  initial={{ opacity: 0, y: 20 }}
+                  initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: idx * 0.05 }}
+                  transition={{ delay: idx * 0.04, duration: 0.25 }}
                   onClick={() => navigate(`/admin/projects/${project.id}`)}
                   className="cursor-pointer group"
                 >
-                  <GlassCard className="h-full hover:shadow-xl hover:shadow-primary/10 transition-all duration-300 border border-white/10 hover:border-primary/30">
-                    <div className="p-6">
-                      <div className="flex items-start justify-between mb-3">
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border bg-gradient-to-r ${getStatusColor(
-                            project.status
-                          )}`}
-                        >
-                          {StatusIcon}
-                          {project.status.replace("_", " ")}
+                  <div className="h-full flex flex-col rounded-xl border border-white/10 bg-white/[0.03] hover:border-primary/30 hover:bg-white/[0.05] transition-colors duration-200">
+                    <div className="p-5 flex-1">
+                      {/* Header row: project number + manage */}
+                      <div className="flex items-start justify-between gap-2 mb-3">
+                        <span className="font-mono text-[11px] text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded">
+                          {project.project_number}
                         </span>
                         {isAdmin && (
                           <button
@@ -459,55 +458,70 @@ export default function ProjectManagementDashboard() {
                               setSelectedProject(project);
                             }}
                             title="Assign manager & set status"
-                            className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-white/10 text-xs font-medium text-muted-foreground hover:text-primary hover:border-primary/40 hover:bg-white/5 transition-all"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-muted-foreground hover:text-primary hover:bg-white/5 transition-colors"
                           >
-                            <UserCog className="w-4 h-4" />
+                            <UserCog className="w-3.5 h-3.5" />
                             Manage
                           </button>
                         )}
                       </div>
-                      <h3 className="font-bold text-lg mb-1 text-foreground group-hover:text-primary transition-colors">
-                        {project.project_number}
+
+                      {/* Title + status chip */}
+                      <h3 className="font-semibold text-foreground text-[15px] leading-snug mb-2 line-clamp-2 group-hover:text-primary transition-colors">
+                        {project.title}
                       </h3>
-                      <p className="font-semibold mb-4 text-muted-foreground">{project.title}</p>
-                      <div className="space-y-3 text-sm">
-                        <div className="flex items-center gap-2 text-muted-foreground">
-                          <MapPin className="w-4 h-4 flex-shrink-0 text-primary/70" />
+                      <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider border ${getStatusColor(project.status)}`}>
+                        {StatusIcon}
+                        {project.status.replace(/_/g, " ")}
+                      </span>
+
+                      {/* Meta rows */}
+                      <div className="mt-4 space-y-1.5 text-xs text-muted-foreground">
+                        <div className="flex items-center gap-2">
+                          <MapPin className="w-3.5 h-3.5 flex-shrink-0 opacity-60" />
                           <span className="truncate">{project.site_address || "Site not set"}</span>
                         </div>
-                        <div className="flex items-center gap-2 text-muted-foreground">
-                          <Users className="w-4 h-4 flex-shrink-0 text-primary/70" />
+                        <div className="flex items-center gap-2">
+                          <Users className="w-3.5 h-3.5 flex-shrink-0 opacity-60" />
                           <span className="truncate">{project.client.company_name || project.client.full_name}</span>
                         </div>
-                        <div className="flex items-center gap-2 text-muted-foreground">
-                          <UserCheck className="w-4 h-4 flex-shrink-0 text-primary/70" />
-                          <span className={`truncate ${project.manager ? "" : "italic text-muted-foreground/60"}`}>
+                        <div className="flex items-center gap-2">
+                          <UserCheck className="w-3.5 h-3.5 flex-shrink-0 opacity-60" />
+                          <span className={`truncate ${project.manager ? "" : "italic opacity-70"}`}>
                             {project.manager?.full_name || "No manager assigned"}
                           </span>
                         </div>
-                        <div className="flex items-center justify-between pt-3 border-t border-white/10">
-                          <div className="flex items-center gap-2">
-                            <Calendar className="w-4 h-4 text-primary/70" />
-                            <span className="text-xs">
-                              {project.expected_completion_date
-                                ? format(new Date(project.expected_completion_date), "MMM yyyy")
-                                : "No deadline"}
-                            </span>
-                          </div>
-                          <div className="text-right">
-                            <div className="text-xs text-muted-foreground">Progress</div>
-                            <div className="font-bold text-primary">{progressOf(project)}%</div>
-                          </div>
+                        <div className="flex items-center gap-2">
+                          <Calendar className="w-3.5 h-3.5 flex-shrink-0 opacity-60" />
+                          <span className="truncate">
+                            {project.expected_completion_date
+                              ? `Due ${format(new Date(project.expected_completion_date), "MMM yyyy")}`
+                              : "No deadline"}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Progress */}
+                      <div className="mt-4">
+                        <div className="flex justify-between items-center mb-1">
+                          <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Progress</span>
+                          <span className="text-[11px] font-mono text-primary tabular-nums">{pct}%</span>
+                        </div>
+                        <div className="h-1 rounded-full bg-white/5 overflow-hidden">
+                          <div
+                            className="h-full bg-primary/70"
+                            style={{ width: `${pct}%` }}
+                          />
                         </div>
                       </div>
                     </div>
-                    <div className="px-6 py-4 glass border-t border-white/10 flex items-center justify-between text-sm">
-                      <span className="text-muted-foreground">
-                        {format(new Date(project.created_at), "dd MMM yyyy")}
-                      </span>
-                      <ChevronRight className="w-5 h-5 text-muted-foreground group-hover:text-primary group-hover:translate-x-1 transition-all" />
+
+                    {/* Footer */}
+                    <div className="px-5 py-2.5 border-t border-white/5 flex items-center justify-between text-[11px] text-muted-foreground">
+                      <span>Opened {format(new Date(project.created_at), "dd MMM yyyy")}</span>
+                      <ChevronRight className="w-4 h-4 opacity-40 group-hover:opacity-100 group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
                     </div>
-                  </GlassCard>
+                  </div>
                 </motion.div>
               );
             })}
@@ -557,12 +571,12 @@ export default function ProjectManagementDashboard() {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border bg-gradient-to-r ${getStatusColor(
+                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wider border ${getStatusColor(
                           project.status
                         )}`}
                       >
                         {getStatusIcon(project.status)}
-                        {project.status.replace("_", " ")}
+                        {project.status.replace(/_/g, " ")}
                       </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm">

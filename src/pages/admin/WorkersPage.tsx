@@ -1,24 +1,16 @@
 // Admin / manager top-level Workers page.
 //
-// Two modes, same pattern AR/AP use for firm-wide vs project records:
-//
-//   Firm Workers    — workers.project_id IS NULL. Admin has full CRUD.
-//                     Roles are chosen manually from the worker_role enum
-//                     (these are trade roles like 'mason', 'electrician' —
-//                     entirely separate from the app_role user-system roles).
-//
-//   Project Workers — workers.project_id = <selected project>. Admin can
-//                     only view and delete; add / edit / assign-task /
-//                     mark-attendance are gated off. The PM at
-//                     /project_manager/workers keeps full control of these.
+// Firm workers only — not tied to any single project (overhead staff, office
+// crew, floating tradespeople). Project-linked workers are managed and viewed
+// per-project from /admin/projects/:id → Workers tab, so showing them again
+// here would be duplicate surface area.
 //
 // Writes go directly through the Supabase client — admin passes
 // security.is_manager_or_up() in the workers_write RLS policy, so no edge
-// function is needed for the firm-workers CRUD.
+// function is needed for CRUD.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Briefcase,
   HardHat,
   Search,
   Plus,
@@ -28,17 +20,10 @@ import {
   Loader2,
   AlertCircle,
   Users,
+  ChevronDown,
 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
-import PMWorkers from "@/pages/project_manager/workers";
-
-type ProjectOption = {
-  id: string;
-  project_number: string | null;
-  title: string | null;
-  archived_at: string | null;
-  deep_archived_at: string | null;
-};
+import { WORKER_ROLE_SUGGESTIONS } from "@/lib/workerRoles";
 
 type FirmWorker = {
   id: string;
@@ -51,21 +36,6 @@ type FirmWorker = {
   created_at: string;
 };
 
-type Mode = "firm" | "project";
-
-// Common trade roles from the worker_role enum, kept as a short list for the
-// datalist. Admin can type any valid enum value; the DB will reject anything
-// not in the live enum, with a clear error surfaced in the form.
-const ROLE_SUGGESTIONS = [
-  "mason", "carpenter", "electrician", "plumber", "painter", "welder",
-  "laborer", "supervisor", "foreman", "engineer", "site_manager",
-  "safety_officer", "quality_inspector", "heavy_equipment_operator",
-  "concrete_finisher", "steel_worker", "scaffolder", "roofer", "glazier",
-  "insulator", "drywaller", "flooring_installer", "landscaper",
-  "demolition_worker", "crane_operator", "pipefitter", "hvac_technician",
-  "tile_setter", "cost_estimator",
-];
-
 const emptyForm = {
   full_name: "",
   role: "",
@@ -76,50 +46,138 @@ const emptyForm = {
 };
 
 export default function AdminWorkersPage() {
-  const [mode, setMode] = useState<Mode>("firm");
-
   return (
     <div className="space-y-6">
       <header>
         <h1 className="text-2xl font-bold flex items-center gap-2">
           <HardHat className="w-6 h-6 text-primary" />
-          Workers
+          Firm Workers
         </h1>
         {/* <p className="text-sm text-muted-foreground mt-1 max-w-3xl">
-          Firm Workers are not tied to any single project (overhead staff,
-          office crew, floating tradespeople). Project Workers are the
-          project-level team records managed by the project's own PM — admin
-          can view them and remove them, but editing is left to the PM.
+          Workers not tied to any single project — overhead staff, office crew,
+          floating tradespeople. Project-linked workers are managed per-project
+          from Projects → Workers.
         </p> */}
       </header>
 
-      <div className="inline-flex rounded-xl border border-white/10 bg-white/5 p-1">
-        <button
-          onClick={() => setMode("firm")}
-          className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all ${
-            mode === "firm"
-              ? "bg-primary text-background shadow"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          Firm Workers
-        </button>
-        <button
-          onClick={() => setMode("project")}
-          className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all ${
-            mode === "project"
-              ? "bg-primary text-background shadow"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          Project Workers
-        </button>
-      </div>
-
-      {mode === "firm" ? <FirmWorkersSection /> : <ProjectWorkersSection />}
+      <FirmWorkersSection />
     </div>
   );
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RoleCombobox — free-text input with a compact, scrollable suggestions panel.
+//
+// Behaves like a datalist but renders in our own styling so it reads as
+// corporate across browsers (native datalist is Chrome-default on Windows and
+// looks out of place). Any value is accepted — the suggestions are just quick
+// picks, not a closed list.
+// ─────────────────────────────────────────────────────────────────────────────
+
+function RoleCombobox({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  // Close on outside click. Escape key closes too (keyboard users).
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!containerRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const filtered = useMemo(() => {
+    const q = value.trim().toLowerCase();
+    if (!q) return WORKER_ROLE_SUGGESTIONS;
+    return WORKER_ROLE_SUGGESTIONS.filter((r) => r.includes(q));
+  }, [value]);
+
+  const pick = (r: string) => {
+    onChange(r);
+    setOpen(false);
+  };
+
+  return (
+    <div ref={containerRef} className="relative mt-1">
+      <div className="flex items-stretch rounded-lg border border-white/10 bg-background/40 focus-within:ring-2 focus-within:ring-primary/40 focus-within:border-primary/40 transition-colors">
+        <input
+          type="text"
+          value={value}
+          onChange={(e) =>
+            onChange(e.target.value.toLowerCase().replace(/\s+/g, "_"))
+          }
+          onFocus={() => setOpen(true)}
+          placeholder="Pick from suggestions or type your own"
+          disabled={disabled}
+          className="flex-1 bg-transparent px-3 py-2 text-sm outline-none disabled:opacity-50"
+          autoComplete="off"
+        />
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          disabled={disabled}
+          aria-label={open ? "Hide suggestions" : "Show suggestions"}
+          className="px-2.5 border-l border-white/10 text-muted-foreground hover:text-foreground disabled:opacity-50"
+        >
+          <ChevronDown className={`w-4 h-4 transition-transform ${open ? "rotate-180" : ""}`} />
+        </button>
+      </div>
+
+      {open && (
+        <div
+          role="listbox"
+          className="absolute z-50 left-0 right-0 mt-1 rounded-lg border border-white/10 bg-[hsl(var(--background))] shadow-xl overflow-hidden"
+        >
+          <div className="max-h-48 overflow-y-auto py-1">
+            {filtered.length === 0 ? (
+              <div className="px-3 py-2 text-xs text-muted-foreground italic">
+                No match — press Enter or close to keep "{value}".
+              </div>
+            ) : (
+              filtered.map((r) => {
+                const selected = r === value;
+                return (
+                  <button
+                    key={r}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    onClick={() => pick(r)}
+                    className={`w-full text-left px-3 py-1.5 text-sm transition-colors ${
+                      selected
+                        ? "bg-primary/15 text-primary"
+                        : "text-foreground hover:bg-white/5"
+                    }`}
+                  >
+                    {r.replace(/_/g, " ")}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 
 // ─────────────────────────────────────────────────────────────────────────────
 // FIRM WORKERS — full CRUD
@@ -231,11 +289,10 @@ function FirmWorkersSection() {
       closeForm();
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "Failed to save worker.";
-      // Common error surfaces from the DB: enum mismatch, unique-constraint.
+      // Role is now free-text (migration 20261127120000) so the old enum
+      // error pathway is gone. Unique-constraint errors stay useful.
       setFormError(
-        msg.includes("invalid input value for enum")
-          ? "That role isn't recognised. Use one of the trade roles listed below (mason, carpenter, electrician, …)."
-          : msg.includes("workers_phone_key") || msg.includes("unique_workers_phone")
+        msg.includes("workers_phone_key") || msg.includes("unique_workers_phone")
           ? "A worker with that phone number already exists."
           : msg.includes("workers_id_number_key") || msg.includes("unique_workers_id_number")
           ? "A worker with that ID number already exists."
@@ -304,11 +361,11 @@ function FirmWorkersSection() {
           <p className="text-sm font-semibold">
             {search ? "No workers match that search" : "No firm workers yet"}
           </p>
-          <p className="text-xs text-muted-foreground mt-1">
+          {/* <p className="text-xs text-muted-foreground mt-1">
             {search
               ? "Clear the search or add a new worker."
               : "Firm workers live outside any specific project — office crew, floating tradespeople, overhead staff."}
-          </p>
+          </p> */}
         </div>
       ) : (
         <div className="rounded-xl border border-white/10 overflow-hidden">
@@ -379,10 +436,10 @@ function FirmWorkersSection() {
                 <h3 className="text-lg font-bold">
                   {editing ? "Edit firm worker" : "Add firm worker"}
                 </h3>
-                <p className="text-xs text-muted-foreground mt-1">
+                {/* <p className="text-xs text-muted-foreground mt-1">
                   Not tied to any specific project. Role is a trade role (e.g.
                   mason) — not a system login role.
-                </p>
+                </p> */}
               </div>
               <button
                 onClick={closeForm}
@@ -411,22 +468,11 @@ function FirmWorkersSection() {
                 <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                   Role
                 </label>
-                <input
-                  type="text"
-                  list="firm-worker-role-suggestions"
+                <RoleCombobox
                   value={form.role}
-                  onChange={(e) => setForm((f) => ({ ...f, role: e.target.value.toLowerCase().replace(/\s+/g, "_") }))}
-                  placeholder="e.g. mason"
-                  className="mt-1 w-full rounded-lg border border-white/10 bg-background/40 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  onChange={(v) => setForm((f) => ({ ...f, role: v }))}
                   disabled={saving}
                 />
-                <datalist id="firm-worker-role-suggestions">
-                  {ROLE_SUGGESTIONS.map((r) => <option key={r} value={r} />)}
-                </datalist>
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  Type a trade role. Suggestions are common values; any role
-                  recognised by the system will work.
-                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -562,116 +608,3 @@ function FirmWorkersSection() {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// PROJECT WORKERS — view + delete, reuses the PM component in readOnly mode
-// ─────────────────────────────────────────────────────────────────────────────
-
-function ProjectWorkersSection() {
-  const [projects, setProjects] = useState<ProjectOption[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string>("");
-  const [search, setSearch] = useState("");
-
-  useEffect(() => {
-    const load = async () => {
-      setLoading(true);
-      setLoadError(null);
-      const { data, error } = await supabase
-        .from("projects")
-        .select("id, project_number, title, archived_at, deep_archived_at")
-        .order("project_number", { ascending: true });
-      if (error) setLoadError(error.message);
-      else setProjects((data ?? []) as ProjectOption[]);
-      setLoading(false);
-    };
-    load();
-  }, []);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return projects;
-    return projects.filter((p) =>
-      (p.title ?? "").toLowerCase().includes(q) ||
-      (p.project_number ?? "").toLowerCase().includes(q)
-    );
-  }, [projects, search]);
-
-  const selectedProject = projects.find((p) => p.id === selected) ?? null;
-
-  return (
-    <div className="space-y-4">
-      <div className="rounded-xl border border-white/10 bg-white/5 p-4">
-        <label className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">
-          Project
-        </label>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <div className="flex-1 min-w-[220px] flex items-center gap-2 rounded-lg border border-white/10 bg-background/40 px-3 py-2">
-            <Search className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search projects by title or number…"
-              className="bg-transparent outline-none text-sm flex-1 min-w-0"
-            />
-          </div>
-          <select
-            value={selected}
-            onChange={(e) => setSelected(e.target.value)}
-            className="rounded-lg border border-white/10 bg-background/40 px-3 py-2 text-sm min-w-[260px]"
-            disabled={loading || !!loadError}
-          >
-            <option value="">
-              {loading ? "Loading projects…" : "— Select a project —"}
-            </option>
-            {filtered.map((p) => {
-              const label = `${p.project_number ?? "—"} · ${p.title ?? "Untitled"}`;
-              const tag = p.deep_archived_at
-                ? " (deep archived)"
-                : p.archived_at
-                ? " (archived)"
-                : "";
-              return (
-                <option key={p.id} value={p.id}>
-                  {label}{tag}
-                </option>
-              );
-            })}
-          </select>
-        </div>
-        {loadError && (
-          <p className="mt-3 text-xs text-rose-400">
-            Failed to load projects: {loadError}
-          </p>
-        )}
-      </div>
-
-      {!selected ? (
-        <div className="rounded-xl border border-white/10 bg-white/5 p-10 text-center">
-          <Briefcase className="w-10 h-10 text-primary/70 mx-auto mb-3" />
-          <h2 className="text-lg font-semibold">Select a project</h2>
-          <p className="text-sm text-muted-foreground mt-1 max-w-md mx-auto">
-            Pick a project above to view its workers, attendance and
-            assignments. Admin can view and remove workers here; editing is
-            left to the project's own project manager.
-          </p>
-        </div>
-      ) : (
-        <div>
-          {selectedProject && (
-            <div className="mb-4 text-xs text-muted-foreground">
-              Showing data for{" "}
-              <span className="text-foreground font-semibold">
-                {selectedProject.project_number ?? "—"} · {selectedProject.title ?? "Untitled"}
-              </span>
-              <span className="ml-2 px-2 py-0.5 rounded-md bg-primary/15 text-primary border border-primary/30 text-[10px] font-semibold uppercase tracking-wider">
-                View only
-              </span>
-            </div>
-          )}
-          <PMWorkers projectId={selected} readOnly />
-        </div>
-      )}
-    </div>
-  );
-}
