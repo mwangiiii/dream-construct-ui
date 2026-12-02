@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/lib/supabaseClient";
+import { useDerivedProgress } from "@/lib/projectProgress";
 
 // ─── TYPES ────────────────────────────────────────────────────────────────────
 interface Project {
@@ -233,17 +234,24 @@ const api = {
     return (data ?? []) as Loan[];
   },
   async create(body: LoanFormData): Promise<Loan> {
-    // Enforce project_id is present
-    if (!body.project_id || String(body.project_id).length === 0) {
-      throw new Error("Each loan must be linked to a project. Please select a project.");
-    }
-    const clean = stripGenerated(body);
+    // project_id is optional (migration 20261127130000_loans_allow_standalone):
+    // NULL = firm-wide loan (overdrafts, corporate credit). Normalise empty
+    // strings from the form to NULL so the DB sees the right value.
+    const clean = stripGenerated({
+      ...body,
+      project_id: body.project_id ? body.project_id : null,
+    });
     const { data, error } = await supabase.from("loans").insert([clean]).select("*").single();
     if (error) throwSb(error, "create");
     return data as Loan;
   },
   async update(id: number, body: LoanFormData): Promise<Loan> {
-    const clean = stripGenerated(body);
+    // Normalise empty string → NULL so re-scoping to firm-wide actually sets
+    // the column to NULL (see 20261127130000_loans_allow_standalone).
+    const clean = stripGenerated({
+      ...body,
+      project_id: body.project_id ? body.project_id : null,
+    });
     const { data, error } = await supabase
       .from("loans").update({ ...clean, updated_at: new Date().toISOString() }).eq("id", id).select("*").single();
     if (error) throwSb(error, "update");
@@ -489,15 +497,14 @@ function LoanModal({ initial, onSave, onClose, loading, projects }: {
             <div className="grid grid-cols-2 gap-4">
               {projects && (
                 <div className="col-span-2">
-                  <Field label="Project *" hint="Each loan must be linked to a project">
+                  <Field label="Project" hint="Leave blank to post as a firm-wide (standalone) loan — overdrafts, corporate credit">
                     <div className="relative">
                       <select
                         value={form.project_id ?? ""}
                         onChange={e => set("project_id", e.target.value || null)}
                         className={selectCls}
-                        required
                       >
-                        <option value="">Select a project…</option>
+                        <option value="">— No project (firm-wide / standalone) —</option>
                         {projects.map(p => (
                           <option key={p.id} value={p.id}>{p.project_number} — {p.title}</option>
                         ))}
@@ -505,8 +512,8 @@ function LoanModal({ initial, onSave, onClose, loading, projects }: {
                       <SelectChevron />
                     </div>
                     {!form.project_id && (
-                      <div className="rounded-xl bg-rose-500/10 border border-rose-500/20 p-2 text-rose-400 text-xs font-bold mt-2">
-                        Please select a project before saving a loan record.
+                      <div className="rounded-xl bg-primary/5 border border-primary/20 p-2 text-muted-foreground text-xs mt-2">
+                        Not linked to any project — this will appear in the firm-wide register only and is excluded from project job costing.
                       </div>
                     )}
                   </Field>
@@ -1421,6 +1428,10 @@ function ProjectCard({ project, onSelect, loanCount }: {
 }) {
   const status    = project.status ?? "planning";
   const statusCls = STATUS_STYLE[status] ?? STATUS_STYLE.planning;
+  // projects.progress_percent is not maintained anywhere — see
+  // src/lib/projectProgress.ts. Use the derived figure so this card agrees
+  // with what MilestonesTab / project cards everywhere else show.
+  const progress = useDerivedProgress(project.id, project.progress_percent);
   return (
     <motion.button
       onClick={() => onSelect(project)}
@@ -1474,20 +1485,18 @@ function ProjectCard({ project, onSelect, loanCount }: {
           </span>
         )}
       </div>
-      {project.progress_percent != null && (
-        <div className="mb-3">
-          <div className="flex justify-between items-center mb-1">
-            <span className="text-[10px] text-muted-foreground">Progress</span>
-            <span className="text-[10px] font-mono text-primary">{project.progress_percent}%</span>
-          </div>
-          <div className="h-1 bg-white/10 rounded-full overflow-hidden">
-            <motion.div className="h-full rounded-full"
-              style={{ background: "linear-gradient(90deg,hsl(var(--primary)),hsl(var(--accent)))" }}
-              initial={{ width: 0 }} animate={{ width: `${project.progress_percent}%` }}
-              transition={{ duration: 0.8, ease: "easeOut" }} />
-          </div>
+      <div className="mb-3">
+        <div className="flex justify-between items-center mb-1">
+          <span className="text-[10px] text-muted-foreground">Progress</span>
+          <span className="text-[10px] font-mono text-primary">{progress}%</span>
         </div>
-      )}
+        <div className="h-1 bg-white/10 rounded-full overflow-hidden">
+          <motion.div className="h-full rounded-full"
+            style={{ background: "linear-gradient(90deg,hsl(var(--primary)),hsl(var(--accent)))" }}
+            initial={{ width: 0 }} animate={{ width: `${progress}%` }}
+            transition={{ duration: 0.8, ease: "easeOut" }} />
+        </div>
+      </div>
       <div className="flex items-center gap-1 text-[11px] text-primary opacity-0 group-hover:opacity-100 transition-opacity">
         <span>Open Loans</span>
         <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">

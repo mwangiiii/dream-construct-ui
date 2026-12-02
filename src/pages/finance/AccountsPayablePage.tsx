@@ -491,11 +491,11 @@ function APModal({
       vendor_name:          fill.vendorName,
       total_amount:         fill.totalAmount > 0 ? fill.totalAmount : p.total_amount,
       notes:                fill.notes || p.notes,
-      // Receiving Account No = the vendor's payee account, held on
-      // tender_companies. Only overwrite when the vendor actually has one on
-      // file, so picking a vendor with no bank details does not wipe a number
-      // that was typed by hand.
-      receiving_account_code: fill.bankAccountNo || p.receiving_account_code,
+      // Deliberately do NOT touch receiving_account_code from the vendor
+      // auto-fill. That column is OUR bank's COA code (FK to
+      // chart_of_accounts.account_code), not the vendor's bank account
+      // number. Pulling tender_companies.bank_account_no into it was the
+      // cause of fk_jp_account_code violations on the mirror insert.
     }));
   };
 
@@ -765,23 +765,24 @@ function APModal({
                   onChange={e => set("date_of_payment", e.target.value || null)}
                   className={inputCls + " [color-scheme:dark]"} />
               </Field>
-              {/* Receiving Account No = the VENDOR's payee account, not a
-                  Chart of Accounts code. Auto-fills from
-                  tender_companies.bank_account_no when a PM vendor is picked;
-                  stays typeable for vendors with no bank details on file. */}
+              {/* Receiving account. This is OUR chart-of-accounts code for the
+                  bank the payment is drawn from — not the vendor's bank number.
+                  It is a required FK: the AP→job_postings mirror trigger
+                  forwards it to job_postings.account_code (same FK), so a
+                  missing or invalid code fails the whole insert with
+                  "insert or update on job_postings violates foreign key
+                  constraint fk_jp_account_code". */}
               <div className="col-span-2">
-                <Field label="Receiving Account No"
-                  hint={form.project_id
-                    ? "Optional — auto-fills from the selected vendor's bank details, or type it"
-                    : "Optional — the vendor's bank account number for this payment"}>
-                  <input
-                    value={form.receiving_account_code ?? ""}
-                    onChange={e => set("receiving_account_code", e.target.value)}
-                    placeholder="Optional — vendor bank account number"
-                    className={inputCls}
-                    autoComplete="off"
-                  />
-                </Field>
+                <COAAccountSelect
+                  label="Receiving Account"
+                  hint="Our chart-of-accounts code for the bank account paying this invoice."
+                  value={form.receiving_account_code}
+                  onChange={(v) => set("receiving_account_code", v)}
+                  filter="bank"
+                  valueField="code"
+                  placeholder="— Select receiving bank account —"
+                  required
+                />
               </div>
 
               {/* Payment summary */}
@@ -1085,11 +1086,24 @@ function OverdueAlert({ rows }: { rows: AccountsPayable[] }) {
 function useAPCrud(push: (msg: string, type?: "success" | "error") => void) {
   const [saving, setSaving] = useState(false);
 
+  // receiving_account_code is a required FK: the AP→job_postings mirror
+  // trigger forwards it, and both tables FK-check against chart_of_accounts.
+  // Catch the empty case here so the user sees a clear message instead of
+  // the raw "fk_jp_account_code" constraint failure.
+  const validate = (form: APFormData): string | null => {
+    if (!form.receiving_account_code) {
+      return "Pick a receiving account before saving. It's the chart-of-accounts code for the bank paying this invoice.";
+    }
+    return null;
+  };
+
   const handleCreate = useCallback(async (
     form: APFormData,
     onSuccess: (row: AccountsPayable) => void,
     onDone: () => void,
   ) => {
+    const problem = validate(form);
+    if (problem) { push(problem, "error"); return; }
     setSaving(true);
     try {
       const row = await api.create(form);
@@ -1108,6 +1122,8 @@ function useAPCrud(push: (msg: string, type?: "success" | "error") => void) {
     onSuccess: (row: AccountsPayable) => void,
     onDone: () => void,
   ) => {
+    const problem = validate(form);
+    if (problem) { push(problem, "error"); return; }
     setSaving(true);
     try {
       const row = await api.update(id, form, oldRow);

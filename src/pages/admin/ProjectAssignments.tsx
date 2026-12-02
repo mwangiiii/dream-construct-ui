@@ -153,11 +153,11 @@ export default function ProjectAssignments() {
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">Project Assignments</h1>
         </div>
-        <p className="text-muted-foreground mt-2.5 max-w-2xl">
+        {/* <p className="text-muted-foreground mt-2.5 max-w-2xl">
           Allocate projects to project managers. This is the only place an
           assignment is made — the assigned manager is notified by email and
           gains manager access to the project.
-        </p>
+        </p> */}
       </div>
 
       {managersError && (

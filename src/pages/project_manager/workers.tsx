@@ -16,6 +16,7 @@ import {
   SelectValue
 } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
+import { WORKER_ROLE_SUGGESTIONS } from '@/lib/workerRoles';
 
 interface PMWorkersProps {
   // When set, the page is scoped to this single project: workers appear
@@ -826,23 +827,24 @@ function PMWorkers({ projectId, readOnly = false }: PMWorkersProps = {}) {
               </div>
               <div>
                 <Label className="mb-2 uppercase tracking-wide">Role/Trade *</Label>
-                <Select
+                {/* Datalist is suggestions only — any typed role is accepted
+                    and saved as-is (workers.role is text; the old
+                    worker_role enum was lifted in migration
+                    20261127120000_workers_role_to_text). */}
+                <input
+                  type="text"
+                  list="pm-worker-role-suggestions"
                   value={workerForm.role}
-                  onValueChange={(value) => setWorkerForm(prev => ({ ...prev, role: value }))}
-                >
-                  <SelectTrigger className="w-full px-4 py-3 border-2 border-white/10 rounded-xl bg-white/5 backdrop-blur-xl focus:ring-2 focus:ring-primary focus:border-primary transition-all duration-300 font-medium">
-                    <SelectValue placeholder="Select role..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="mason">Mason</SelectItem>
-                    <SelectItem value="carpenter">Carpenter</SelectItem>
-                    <SelectItem value="electrician">Electrician</SelectItem>
-                    <SelectItem value="plumber">Plumber</SelectItem>
-                    <SelectItem value="painter">Painter</SelectItem>
-                    <SelectItem value="welder">Welder</SelectItem>
-                    <SelectItem value="laborer">General Laborer</SelectItem>
-                  </SelectContent>
-                </Select>
+                  onChange={(e) => setWorkerForm(prev => ({
+                    ...prev,
+                    role: e.target.value.toLowerCase().replace(/\s+/g, "_"),
+                  }))}
+                  placeholder="Pick from suggestions or type your own role"
+                  className="w-full px-4 py-3 border-2 border-white/10 rounded-xl bg-white/5 backdrop-blur-xl focus:ring-2 focus:ring-primary focus:border-primary transition-all duration-300 font-medium"
+                />
+                <datalist id="pm-worker-role-suggestions">
+                  {WORKER_ROLE_SUGGESTIONS.map((r) => <option key={r} value={r} />)}
+                </datalist>
               </div>
               <div>
                 <label className="block text-sm font-bold text-foreground mb-2 uppercase tracking-wide">Phone Number</label>

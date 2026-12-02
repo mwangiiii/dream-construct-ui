@@ -625,7 +625,7 @@ const UserManagement: React.FC = () => {
           </div>
 
           {/* Stats */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-6">
+          {/* <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-6">
             {[
               { label: 'Total Users', value: users.length,                                icon: Users,     color: 'primary' },
               { label: 'Active',      value: users.filter(u => u.status_id === 1).length, icon: UserCheck, color: 'green'   },
@@ -648,7 +648,7 @@ const UserManagement: React.FC = () => {
                 </motion.div>
               );
             })}
-          </div>
+          </div> */}
         </motion.div>
 
         {/* ── Filters ── */}

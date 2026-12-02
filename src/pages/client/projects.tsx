@@ -190,83 +190,72 @@ export default function ClientProjects() {
             </GlassCard>
           </motion.div>
         ) : viewMode === "grid" ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredProjects.map((project, idx) => (
-              <motion.div
-                key={project.id}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: idx * 0.05 }}
-                onClick={() => navigate(`/client/projects/${project.id}`)}
-                className="cursor-pointer group h-full"
-              >
-                <div className="relative h-full bg-gradient-to-br from-white/10 to-white/5 border border-white/10 rounded-2xl overflow-hidden hover:border-primary/30 transition-all duration-300 hover:shadow-lg hover:shadow-primary/10 flex flex-col">
-                  {/* Status Accent */}
-                  <div className="absolute top-0 left-0 h-1 w-12 bg-gradient-to-r from-primary to-accent rounded-full"></div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+            {filteredProjects.map((project, idx) => {
+              const pct = progressOf(project);
+              return (
+                <motion.div
+                  key={project.id}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: idx * 0.04, duration: 0.25 }}
+                  onClick={() => navigate(`/client/projects/${project.id}`)}
+                  className="cursor-pointer group h-full"
+                >
+                  <div className="h-full flex flex-col rounded-xl border border-white/10 bg-white/[0.03] hover:border-primary/30 hover:bg-white/[0.05] transition-colors duration-200">
+                    <div className="p-5 flex-1 flex flex-col">
+                      <div className="flex items-start justify-between gap-2 mb-3">
+                        <span className="font-mono text-[11px] text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded">
+                          {project.project_number}
+                        </span>
+                      </div>
 
-                  {/* Card Content */}
-                  <div className="p-7 flex-1 flex flex-col">
-                    {/* Title Section */}
-                    <div className="mb-6">
-                      <p className="text-sm font-medium text-primary/70 mb-2 uppercase tracking-wider">
-                        {project.project_number}
-                      </p>
-                      <h3 className="text-2xl font-bold text-foreground group-hover:text-primary transition-colors leading-tight">
+                      <h3 className="font-semibold text-foreground text-[15px] leading-snug mb-4 line-clamp-2 group-hover:text-primary transition-colors">
                         {project.title}
                       </h3>
-                    </div>
 
-                    {/* Details Section */}
-                    <div className="space-y-4 text-sm flex-1">
-                      {project.site_address && (
-                        <div className="flex items-start gap-3">
-                          <MapPin className="w-4 h-4 text-primary/60 flex-shrink-0 mt-0.5" />
-                          <span className="text-muted-foreground">{project.site_address}</span>
-                        </div>
-                      )}
-                      {project.manager && (
-                        <div className="flex items-start gap-3">
-                          <UserCheck className="w-4 h-4 text-primary/60 flex-shrink-0 mt-0.5" />
-                          <span className="text-muted-foreground">{project.manager.full_name}</span>
-                        </div>
-                      )}
-                      {project.expected_completion_date && (
-                        <div className="flex items-start gap-3">
-                          <Calendar className="w-4 h-4 text-primary/60 flex-shrink-0 mt-0.5" />
-                          <span className="text-muted-foreground">
-                            Due {format(new Date(project.expected_completion_date), "MMM d, yyyy")}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Progress Section */}
-                    <div className="mt-8 pt-6 border-t border-white/10">
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs font-medium text-muted-foreground">Progress</span>
-                        <span className="text-lg font-semibold text-primary">{progressOf(project)}%</span>
+                      <div className="space-y-1.5 text-xs text-muted-foreground flex-1">
+                        {project.site_address && (
+                          <div className="flex items-center gap-2">
+                            <MapPin className="w-3.5 h-3.5 flex-shrink-0 opacity-60" />
+                            <span className="truncate">{project.site_address}</span>
+                          </div>
+                        )}
+                        {project.manager && (
+                          <div className="flex items-center gap-2">
+                            <UserCheck className="w-3.5 h-3.5 flex-shrink-0 opacity-60" />
+                            <span className="truncate">{project.manager.full_name}</span>
+                          </div>
+                        )}
+                        {project.expected_completion_date && (
+                          <div className="flex items-center gap-2">
+                            <Calendar className="w-3.5 h-3.5 flex-shrink-0 opacity-60" />
+                            <span className="truncate">
+                              Due {format(new Date(project.expected_completion_date), "MMM d, yyyy")}
+                            </span>
+                          </div>
+                        )}
                       </div>
-                      <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
-                        <motion.div
-                          initial={{ width: 0 }}
-                          animate={{ width: `${progressOf(project)}%` }}
-                          transition={{ delay: idx * 0.05 + 0.3, duration: 0.8 }}
-                          className="h-full bg-gradient-to-r from-primary to-accent rounded-full"
-                        ></motion.div>
+
+                      <div className="mt-4">
+                        <div className="flex justify-between items-center mb-1">
+                          <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Progress</span>
+                          <span className="text-[11px] font-mono text-primary tabular-nums">{pct}%</span>
+                        </div>
+                        <div className="h-1 rounded-full bg-white/5 overflow-hidden">
+                          <div className="h-full bg-primary/70" style={{ width: `${pct}%` }} />
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  {/* Footer */}
-                  <div className="px-7 py-4 bg-white/3 border-t border-white/10 flex items-center justify-between">
-                    <span className="text-xs text-muted-foreground">
-                      Added {format(new Date(project.created_at), "MMM d, yyyy")}
-                    </span>
-                    <ChevronRight className="w-5 h-5 text-muted-foreground group-hover:text-primary group-hover:translate-x-1 transition-all" />
+                    <div className="px-5 py-2.5 border-t border-white/5 flex items-center justify-between text-[11px] text-muted-foreground">
+                      <span>Added {format(new Date(project.created_at), "MMM d, yyyy")}</span>
+                      <ChevronRight className="w-4 h-4 opacity-40 group-hover:opacity-100 group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
+                    </div>
                   </div>
-                </div>
-              </motion.div>
-            ))}
+                </motion.div>
+              );
+            })}
           </div>
         ) : (
           <GlassCard className="overflow-hidden border border-white/10">

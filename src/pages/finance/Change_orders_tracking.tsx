@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/lib/supabaseClient";
+import { useDerivedProgress } from "@/lib/projectProgress";
 
 // ─── TYPES ────────────────────────────────────────────────────────────────────
 
@@ -367,6 +368,9 @@ function ProjectCard({ project, onSelect, entryCount }: {
 }) {
   const status    = project.status ?? "planning";
   const statusCls = PROJECT_STATUS_STYLE[status] ?? PROJECT_STATUS_STYLE.planning;
+  // projects.progress_percent is not maintained — derive from milestones/tasks
+  // so this card agrees with the figure shown everywhere else.
+  const progress = useDerivedProgress(project.id, project.progress_percent);
 
   return (
     <motion.button
@@ -425,23 +429,21 @@ function ProjectCard({ project, onSelect, entryCount }: {
           </span>
         )}
       </div>
-      {project.progress_percent != null && (
-        <div className="mb-3">
-          <div className="flex justify-between items-center mb-1">
-            <span className="text-[10px] text-muted-foreground">Progress</span>
-            <span className="text-[10px] font-mono text-primary">{project.progress_percent}%</span>
-          </div>
-          <div className="h-1 bg-white/10 rounded-full overflow-hidden">
-            <motion.div
-              className="h-full rounded-full"
-              style={{ background: "linear-gradient(90deg,hsl(var(--primary)),hsl(var(--accent)))" }}
-              initial={{ width: 0 }}
-              animate={{ width: `${project.progress_percent}%` }}
-              transition={{ duration: 0.8, ease: "easeOut" }}
-            />
-          </div>
+      <div className="mb-3">
+        <div className="flex justify-between items-center mb-1">
+          <span className="text-[10px] text-muted-foreground">Progress</span>
+          <span className="text-[10px] font-mono text-primary">{progress}%</span>
         </div>
-      )}
+        <div className="h-1 bg-white/10 rounded-full overflow-hidden">
+          <motion.div
+            className="h-full rounded-full"
+            style={{ background: "linear-gradient(90deg,hsl(var(--primary)),hsl(var(--accent)))" }}
+            initial={{ width: 0 }}
+            animate={{ width: `${progress}%` }}
+            transition={{ duration: 0.8, ease: "easeOut" }}
+          />
+        </div>
+      </div>
       <div className="flex items-center gap-1 text-[11px] text-primary opacity-0 group-hover:opacity-100 transition-opacity">
         <span>Open Change Orders</span>
         <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
